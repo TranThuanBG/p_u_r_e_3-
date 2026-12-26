@@ -644,6 +644,14 @@
         #ttPlayer .tt-top { flex-wrap: wrap }
         #ttPlayer.max { left: 0 !important; top: 0 !important; right: 0 !important; bottom: 0 !important; width: 100% !important; height: 100% !important; max-width: none; z-index: 100002; display: flex; flex-direction: column; border: 0; border-radius: 0; background: #000 }
         #ttPlayer.max .tt-body { flex: 1; min-height: 0; height: auto !important; aspect-ratio: auto !important }
+
+        .tt-ctrl { display: flex; align-items: center; gap: 4px; margin-top: 4px; color: #ffe08a; font-size: 12px }
+        .tt-ctrl button { flex: none; width: 34px; height: 34px; min-width: 0; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; color: #ffe08a; font-size: 17px; cursor: pointer }
+        .tt-ctrl input { flex: 1; min-width: 0; margin: 0; accent-color: #ffc531; cursor: pointer }
+        #ttTime { white-space: nowrap; font-variant-numeric: tabular-nums }
+        #ttPlayer.collapsed .tt-ctrl { display: none }
+        #ttPlayer.tall #ttTime { display: none }
+        #ttPlayer.max .tt-ctrl { padding: 4px 12px calc(4px + env(safe-area-inset-bottom, 0px)); font-size: 15px }
 </style>
 </head>
 
@@ -715,6 +723,13 @@
     <div id="ttPlayer" hidden>
         <div class="tt-top"><button id="ttPrev" aria-label="Video trước">⏮</button><button id="ttNext" aria-label="Video sau">⏭</button><a id="ttWatch" target="_blank" rel="noopener noreferrer">TikTok</a><button id="ttShape" aria-label="Đổi khung ngang hoặc dọc" title="Khung ngang / dọc">⇆</button><button id="ttFull" aria-label="Toàn màn hình" title="Toàn màn hình">⛶</button><button id="ttToggle" aria-label="Thu gọn hoặc mở rộng">▾</button><button id="ttClose" aria-label="Tắt TikTok">✕</button></div>
         <div class="tt-body"></div>
+        <div class="tt-ctrl">
+            <button id="ttPlay" aria-label="Phát hoặc tạm dừng">⏸</button>
+            <input id="ttSeek" type="range" min="0" max="100" step="1" value="0" aria-label="Tua video">
+            <span id="ttTime">0:00 / 0:00</span>
+            <button id="ttMute" aria-label="Bật hoặc tắt tiếng">🔊</button>
+            <button id="ttFull2" aria-label="Toàn màn hình">⛶</button>
+        </div>
     </div>
     <div id="ytPlayer" hidden>
         <div class="yt-top"><a id="ytWatch" target="_blank" rel="noopener noreferrer">Mở trên YouTube</a><button id="ytToggle" aria-label="Thu gọn">▾</button><button id="ytClose" aria-label="Tắt YouTube">✕</button></div>
@@ -2697,7 +2712,7 @@
         frame.title = 'Trình phát TikTok';
         frame.setAttribute('allowfullscreen', '');
         frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
-        frame.src = `https://www.tiktok.com/player/v1/${list[at].id}?autoplay=1&loop=0&rel=0&music_info=0&description=0&controls=1`;
+        frame.src = `https://www.tiktok.com/player/v1/${list[at].id}?autoplay=1&loop=0&rel=0&music_info=0&description=0&controls=0`;
         box.querySelector('.tt-body').replaceChildren(frame);
         $('ttWatch').href = list[at].url;
         $('ttWatch').textContent = `TikTok ${at + 1}/${list.length}`;
@@ -2759,7 +2774,7 @@
     // toàn màn hình: phóng cả khung phủ kín màn (iPhone không hỗ trợ fullscreen thì vẫn phủ kín trang)
     const setMax = on => {
         box.classList.toggle('max', on);
-        $('ttFull').textContent = on ? '🗗' : '⛶';
+        $('ttFull').textContent = $('ttFull2').textContent = on ? '🗗' : '⛶';
         if (on) { box.classList.remove('collapsed'); $('ttToggle').textContent = '▾'; box.requestFullscreen?.().catch(() => {}); }
         else if (document.fullscreenElement === box) document.exitFullscreen();
     };
@@ -2819,6 +2834,36 @@
         new ResizeObserver(place).observe(box);
         addEventListener('resize', place);
     });
+})();
+</script>
+<script>
+(() => {
+    const $ = id => document.getElementById(id), box = $('ttPlayer'), seek = $('ttSeek');
+    let playing = false, muted = false, seeking = false;
+    const frame = () => box.querySelector('.tt-body iframe');
+    const send = (type, value) => frame()?.contentWindow?.postMessage({ type, value, 'x-tiktok-player': true }, '*');
+    const time = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+    const paint = () => { $('ttPlay').textContent = playing ? '⏸' : '▶'; $('ttMute').textContent = muted ? '🔇' : '🔊'; };
+    addEventListener('message', e => {
+        if (!frame() || e.source !== frame().contentWindow) return;
+        let d = e.data;
+        try { if (typeof d === 'string') d = JSON.parse(d); } catch { return; }
+        if (!d?.['x-tiktok-player']) return;
+        if (d.type === 'onStateChange' && d.value !== 3) { playing = d.value === 1; paint(); }
+        if (d.type === 'onMute') { muted = !!d.value; paint(); }
+        if (d.type === 'onPlayerReady') { muted = false; paint(); seek.value = 0; $('ttTime').textContent = '0:00 / 0:00'; }
+        if (d.type === 'onCurrentTime' && !seeking) {
+            const { currentTime, duration } = d.value;
+            seek.max = Math.floor(duration);
+            seek.value = currentTime;
+            $('ttTime').textContent = time(currentTime) + ' / ' + time(duration);
+        }
+    });
+    $('ttPlay').onclick = () => { send(playing ? 'pause' : 'play'); playing = !playing; paint(); };
+    $('ttMute').onclick = () => { send(muted ? 'unMute' : 'mute'); muted = !muted; paint(); };
+    seek.oninput = () => { seeking = true; $('ttTime').textContent = time(+seek.value) + ' / ' + time(+seek.max); };
+    seek.onchange = () => { send('seekTo', +seek.value); seeking = false; };
+    $('ttFull2').onclick = () => $('ttFull').click();
 })();
 </script>
 </body>
