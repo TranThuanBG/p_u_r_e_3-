@@ -594,7 +594,30 @@
         .tt-body { height: 370px; overflow: hidden; margin-top: 4px }
         .tt-body iframe { width: 100%; height: 100%; border: 0 }
         #ttPlayer.collapsed .tt-body { height: 1px; opacity: .01 }
-        body.idle #ttPlayer.collapsed { opacity: 0 }
+
+        /* ===== Khung phát kéo di chuyển được ===== */
+        #ttPlayer, #ytPlayer { z-index: 18 }
+        #ttPlayer.collapsed { width: auto }
+        #ttPlayer.collapsed .tt-body { width: 1px; margin: 0 }
+        .drag-bar { touch-action: none; cursor: move; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; gap: 6px }
+        .drag-bar .grip { flex: none; padding: 6px 10px; color: #ffe08a; font-size: 18px; line-height: 1 }
+        #ttPlayer .tt-top button, #ytPlayer #ytToggle, #ytPlayer #ytClose { flex: none; width: 36px; height: 36px; min-width: 0; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; border-radius: 8px; line-height: 1 }
+        .tt-top a { white-space: nowrap }
+        .dragging iframe { pointer-events: none }
+        #ttPlayer, #ytPlayer { box-sizing: border-box }
+        #ttPlayer:not(.collapsed) { width: 234px }
+        #ttPlayer .tt-top { gap: 2px }
+        #ttPlayer .tt-top button { width: 30px }
+        #ttPlayer .grip { padding: 6px 4px }
+        #ttPlayer .tt-top a { font-size: 11px; min-width: 0; overflow: hidden }
+        @media (max-width: 900px), (max-height: 520px) {
+            .bar { gap: 6px }
+            .bar button { padding: 6px 10px; font-size: 12px }
+            #ttPlayer { left: 8px; top: calc(8px + env(safe-area-inset-top, 0px)); bottom: auto }
+            #ytPlayer:not(.gate) { right: 8px; top: calc(8px + env(safe-area-inset-top, 0px)); bottom: auto; width: min(300px, 80vw) }
+            #ytPlayer.collapsed:not(.gate) { width: auto }
+        }
+        @media (max-height: 520px) { .tt-body { height: calc(100vh - 90px); max-height: 370px } }
 </style>
 </head>
 
@@ -2551,7 +2574,7 @@
         ["'Great Vibes'", 400, 'normal', 1.18, '.02em', 'none', "'Playfair Display'"],
         ["'Montserrat'", 800, 'normal', .7, '.1em', 'uppercase', "'Montserrat'"],
         ["'Dancing Script'", 700, 'normal', 1.05, '0', 'none', "'Montserrat'"],
-        ["'Cormorant Garamond'", 700, 'italic', 1.12, '.02em', 'none', "'Cormorant Garamond'"],
+        ["'Cormorant Garamond'", 700, 'italic', 1.12, '.02em', 'none', "'Playfair Display'"],
         ["'ThuPhap'", 400, 'normal', .95, '0', 'none', "'Montserrat'"]
     ];
     const COLORS = [['Cầu vồng', ''], ['Vàng kim', '#ffd35a, #fff6c8, #e8a21c, #ffd35a'], ['Trắng bạc', '#fff, #cfe3ff, #fff, #fff'], ['Xanh ngọc', '#5ce1ff, #d9fff8, #3dffb5, #5ce1ff'], ['Hồng', '#ff9be8, #fff0fa, #ff6fae, #ff9be8']];
@@ -2563,7 +2586,7 @@
     let auto = 0, shown = null, timers = [];
 
     function fit() {
-        [[h1, .66], [ny, .35]].forEach(([el, max]) => {
+        (innerWidth < innerHeight ? [[h1, .9], [ny, .86]] : [[h1, .66], [ny, .35]]).forEach(([el, max]) => {
             el.style.setProperty('--fit', 1);
             const w = el === ny ? chars.reduce((a, c) => a + c.offsetWidth, 0) : (() => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width; })();
             el.style.setProperty('--fit', Math.min(1, innerWidth * max / w));
@@ -2686,6 +2709,42 @@
         start().then(() => { box.classList.add('collapsed'); $('ttToggle').textContent = '▸'; });
         return true;
     };
+})();
+</script>
+<script>
+(() => {
+    ['ytPlayer', 'ttPlayer'].forEach(id => {
+        const box = document.getElementById(id), bar = box.querySelector('.yt-top, .tt-top'), key = 'yep-pos-' + id;
+        bar.classList.add('drag-bar');
+        bar.insertAdjacentHTML('afterbegin', '<span class="grip" title="Kéo để di chuyển">✥</span>');
+        let pos = null, grab = null;
+        try { pos = JSON.parse(localStorage.getItem(key)); } catch {}
+        // luôn giữ khung nằm trọn trong màn hình (kể cả khi xoay ngang / mở rộng lại)
+        const place = () => {
+            if (!pos || box.hidden || box.classList.contains('gate')) return;
+            const x = Math.max(0, Math.min(pos.x, innerWidth - box.offsetWidth)), y = Math.max(0, Math.min(pos.y, innerHeight - box.offsetHeight));
+            Object.entries({ left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' }).forEach(([k, v]) => box.style.setProperty(k, v));
+        };
+        bar.addEventListener('pointerdown', e => {
+            if (e.target.closest('button, a') || box.classList.contains('gate')) return;
+            const r = box.getBoundingClientRect();
+            grab = { x: e.clientX - r.left, y: e.clientY - r.top };
+            bar.setPointerCapture(e.pointerId);
+            box.classList.add('dragging');
+            e.preventDefault();
+        });
+        bar.addEventListener('pointermove', e => { if (grab) { pos = { x: e.clientX - grab.x, y: e.clientY - grab.y }; place(); } });
+        const drop = () => {
+            if (!grab) return;
+            grab = null;
+            box.classList.remove('dragging');
+            if (pos) try { localStorage.setItem(key, JSON.stringify(pos)); } catch {}
+        };
+        bar.addEventListener('pointerup', drop);
+        bar.addEventListener('pointercancel', drop);
+        new ResizeObserver(place).observe(box);
+        addEventListener('resize', place);
+    });
 })();
 </script>
 </body>
