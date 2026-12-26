@@ -569,11 +569,12 @@
             background: linear-gradient(110deg, transparent 42%, rgba(255, 255, 255, .95) 50%, transparent 58%) 200% 0 / 250% 100% no-repeat, linear-gradient(180deg, #fff6cf 25%, #f5d06a 52%, #b9801f 68%, #f7d77c 82%); -webkit-background-clip: text; background-clip: text; color: transparent; animation: sweep 7s ease-in-out infinite; filter: drop-shadow(0 .35vh .5vh rgba(30, 0, 10, .9)) }
         #msg.swap h1, #msg.swap #slot .num { opacity: 0; filter: blur(10px) }
         @keyframes sweep { 0%, 55% { background-position: 200% 0, 0 0 } 90%, 100% { background-position: -100% 0, 0 0 } }
-        #msg #slot { position: relative; display: flex; align-items: center; justify-content: center; height: 21vh; width: auto; font-weight: 900 }
+        #msg #slot { position: relative; display: flex; align-items: center; justify-content: center; height: 17vh; width: auto; font-weight: 900 }
         #slot::before { content: ''; position: absolute; inset: -35% -30%; background: radial-gradient(closest-side, rgba(255, 190, 60, .42), transparent); z-index: -1 }
-        #slot .num { font-size: clamp(56px, min(23vh, 14vw), 560px); line-height: 1; font-variant-numeric: lining-nums; font-feature-settings: 'lnum'; padding: 0 .06em; font-style: normal; transition: opacity .8s, filter .8s;
+        #slot .num { font-size: clamp(48px, min(18vh, 11vw), 440px); line-height: 1; font-variant-numeric: lining-nums; font-feature-settings: 'lnum'; padding: 0 .06em; font-style: normal; transition: opacity .8s, filter .8s;
             background: linear-gradient(110deg, transparent 42%, #fff 50%, transparent 58%) 200% 0 / 250% 100% no-repeat, linear-gradient(180deg, #fffbe0 18%, #ffdc6e 45%, #a96f12 62%, #ffe9a0 78%, #c8922a); -webkit-background-clip: text; background-clip: text; color: transparent; animation: sweep 7s .6s ease-in-out infinite; filter: drop-shadow(0 .6vh 0 #5a1608) drop-shadow(0 0 3vh rgba(255, 190, 60, .55)) }
         body.dots #slot .num { visibility: hidden }
+        body.dots #slot::before, body.dots #msg::before { display: none }
         #slot i { position: absolute; font-style: normal; color: #fff3c0; font-size: 3vh; text-shadow: 0 0 1.5vh #ffc94d; animation: twinkle 4s ease-in-out infinite; opacity: 0 }
         #slot i:nth-of-type(1) { left: -3%; top: 14% } #slot i:nth-of-type(2) { right: -4%; top: 26%; animation-delay: 1s } #slot i:nth-of-type(3) { left: 30%; top: 0; animation-delay: 2s } #slot i:nth-of-type(4) { right: 22%; bottom: 0; animation-delay: 3s }
         @keyframes twinkle { 50% { opacity: 1; transform: scale(1.3) rotate(45deg) } }
@@ -781,7 +782,7 @@
                 willReadFrequently: true
             });
             const box = $('slot').getBoundingClientRect();
-            const size = box.height * 1.3;
+            const size = box.height * 1.28;
             g.font = `900 ${size}px ${getComputedStyle($('slot')).fontFamily}`;
             g.textAlign = 'center';
             g.textBaseline = 'alphabetic';
@@ -840,7 +841,7 @@
 
         const TYPES = ['peony', 'ring', 'heart', 'willow', 'crackle', 'double', 'spiral', 'star', 'ghost', 'strobe', 'palm', 'crossette', 'floral', 'leaves', 'horsetail'];
         let flashes = [];
-        const CFG_KEY = 'yep2026-tv-cfg2';
+        const CFG_KEY = 'yep2026-tv-cfg3';
         const cfg = {
             scene: 'tuyen',
             sceneTime: 18,
@@ -848,7 +849,7 @@
             preview: false,
             digitStyle: '0',
             textTheme: 'auto',
-            digitMode: 'solid',
+            digitMode: 'dots',
             tone: 'multi',
             sides: true,
             extra: true,
