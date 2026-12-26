@@ -583,6 +583,18 @@
         #msg .ny span.out { opacity: 0; filter: blur(8px) }
         #msg .xuan { font-family: 'Montserrat', 'Be Vietnam Pro', sans-serif; letter-spacing: .18em; color: #f3dca4 }
         body.noextra #msg .xuan, body.noextra #msg #wish { display: none }
+
+        #musicPanel .box { max-height: 92vh; overflow-y: auto }
+        #ttForm textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13px; padding: 8px; border-radius: 8px; border: 1px solid #e8b64c; background: #560c10; color: #fff; resize: vertical }
+        #ttPlayer { position: fixed; left: 12px; bottom: 12px; z-index: 9; width: 220px; padding: 6px; border: 1px solid #e8b64c; border-radius: 10px; background: rgba(60, 4, 10, .92) }
+        #ttPlayer[hidden] { display: none }
+        .tt-top { display: flex; align-items: center; justify-content: space-between; gap: 4px }
+        .tt-top button { background: none; border: 0; color: #ffe08a; cursor: pointer; font-size: 15px }
+        .tt-top a { color: #ffe08a; font-size: 13px }
+        .tt-body { height: 370px; overflow: hidden; margin-top: 4px }
+        .tt-body iframe { width: 100%; height: 100%; border: 0 }
+        #ttPlayer.collapsed .tt-body { height: 1px; opacity: .01 }
+        body.idle #ttPlayer.collapsed { opacity: 0 }
 </style>
 </head>
 
@@ -641,9 +653,19 @@
                 <small id="ytHint">Dán link video hoặc danh sách phát YouTube.</small>
                 <button class="primary" type="submit">Phát từ YouTube</button>
             </form>
+            <form id="ttForm" novalidate>
+                <label for="ttLinks">Danh sách TikTok (mỗi dòng một liên kết)</label>
+                <textarea id="ttLinks" rows="5" spellcheck="false" placeholder="https://www.tiktok.com/@ten/video/123…"></textarea>
+                <small id="ttHint">Video phát lần lượt, hết danh sách thì quay lại đầu.</small>
+                <button class="primary" type="submit">Phát từ TikTok</button>
+            </form>
             <button id="muteAll">🔇 Tắt nhạc</button>
             <button id="closeMusic">Đóng</button>
         </div>
+    </div>
+    <div id="ttPlayer" hidden>
+        <div class="tt-top"><button id="ttPrev" aria-label="Video trước">⏮</button><button id="ttNext" aria-label="Video sau">⏭</button><a id="ttWatch" target="_blank" rel="noopener noreferrer">TikTok</a><button id="ttToggle" aria-label="Thu gọn hoặc mở rộng">▾</button><button id="ttClose" aria-label="Tắt TikTok">✕</button></div>
+        <div class="tt-body"></div>
     </div>
     <div id="ytPlayer" hidden>
         <div class="yt-top"><a id="ytWatch" target="_blank" rel="noopener noreferrer">Mở trên YouTube</a><button id="ytToggle" aria-label="Thu gọn">▾</button><button id="ytClose" aria-label="Tắt YouTube">✕</button></div>
@@ -1590,7 +1612,7 @@
         nextWish();
         setInterval(nextWish, 4000);
         opened.then(() => {
-            if (!touch) playYouTube($('ytLink').value); // mặc định nghe nhạc YouTube cho hay
+            if (!touch && !(window.tiktokAuto && window.tiktokAuto())) playYouTube($('ytLink').value); // mặc định nghe nhạc YouTube cho hay
             $('ytPlayer').classList.add('collapsed'); // thu gọn sẵn khi mới mở trang
             $('ytToggle').textContent = '▸';
             $('ytToggle').setAttribute('aria-label', 'Mở rộng');
@@ -2502,7 +2524,7 @@
         back.style.cssText = 'position:absolute;top:calc(8px + env(safe-area-inset-top,0px));right:8px;padding:8px 14px;font-weight:700;border-radius:99px;border:1px solid #ffe08a;background:#a3040f;color:#ffe08a;cursor:pointer';
         back.onclick = () => {
             wrap.remove();
-            playYouTube(document.getElementById('ytLink').value);
+            if (!(window.tiktokAuto && window.tiktokAuto())) playYouTube(document.getElementById('ytLink').value);
         };
         wrap.append(frame, back);
         ['click', 'pointerdown', 'keydown'].forEach(t => wrap.addEventListener(t, e => e.stopPropagation()));
@@ -2587,6 +2609,83 @@
     setInterval(() => { if (cfg.textTheme === 'auto') swap(auto = (auto + 1) % T.length); }, 12000);
     addEventListener('resize', fit);
     window.applyLook();
+})();
+</script>
+<script>
+(() => {
+    const $ = id => document.getElementById(id), box = $('ttPlayer'), hint = $('ttHint');
+    const LIST = 'yep-tt-links', SRC = 'yep-music-src';
+    const get = k => { try { return localStorage.getItem(k); } catch { return null; } };
+    const put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+    let list = [], at = 0, frame = null, fails = 0;
+    $('ttLinks').value = get(LIST) || 'https://www.tiktok.com/@air.remix/video/7684239139167866119';
+
+    async function idOf(link) {
+        const direct = t => (t.match(/(?:\/video\/|\/photo\/|\/player\/v1\/|^)(\d{15,21})/) || [])[1];
+        if (direct(link)) return direct(link);
+        try { // link rút gọn vt.tiktok.com: hỏi TikTok để lấy mã video
+            const j = await (await fetch('https://www.tiktok.com/oembed?url=' + encodeURIComponent(link))).json();
+            return j.embed_product_id || (j.html.match(/data-video-id="(\d+)"/) || [])[1];
+        } catch { return null; }
+    }
+    const send = type => frame && frame.contentWindow && frame.contentWindow.postMessage({ type, 'x-tiktok-player': true }, '*');
+    function play(i) {
+        if (!list.length) return;
+        at = (i + list.length) % list.length;
+        frame = document.createElement('iframe');
+        frame.title = 'Trình phát TikTok';
+        frame.allow = 'autoplay; encrypted-media; fullscreen';
+        frame.src = `https://www.tiktok.com/player/v1/${list[at].id}?autoplay=1&loop=0&rel=0&music_info=0&description=0`;
+        box.querySelector('.tt-body').replaceChildren(frame);
+        $('ttWatch').href = list[at].url;
+        $('ttWatch').textContent = `TikTok ${at + 1}/${list.length}`;
+        box.hidden = false;
+        $('music').textContent = '🎵 Nhạc: TikTok';
+    }
+    function stop() { box.hidden = true; box.querySelector('.tt-body').replaceChildren(); frame = null; }
+    async function start() {
+        const links = $('ttLinks').value.split(/\s+/).filter(x => /tiktok\.com|^\d{15,}$/.test(x));
+        hint.classList.remove('error');
+        hint.textContent = 'Đang đọc liên kết…';
+        const found = await Promise.all(links.map(async url => ({ url, id: await idOf(url) })));
+        list = found.filter(x => x.id);
+        const bad = found.length - list.length;
+        hint.textContent = !list.length || bad ? `Không đọc được ${bad || 'liên kết'}. Mở link rút gọn trên trình duyệt rồi chép link đầy đủ có /video/…` : `Đã nhận ${list.length} video.`;
+        hint.classList.toggle('error', !list.length || bad > 0);
+        if (!list.length) return false;
+        put(LIST, $('ttLinks').value);
+        put(SRC, 'tiktok');
+        closeYouTube();
+        song = -1;
+        player.pause();
+        play(0);
+        return !bad;
+    }
+    addEventListener('message', e => {
+        if (!frame || e.source !== frame.contentWindow) return;
+        let d = e.data;
+        try { if (typeof d === 'string') d = JSON.parse(d); } catch { return; }
+        if (!d || !d['x-tiktok-player']) return;
+        if (d.type === 'onPlayerReady') { send('unMute'); send('play'); }
+        if (d.type === 'onStateChange' && d.value === 1) fails = 0;
+        if (d.type === 'onStateChange' && d.value === 0) play(at + 1);
+        if ((d.type === 'onPlayerError' || d.type === 'onError') && d.value?.errorCode !== 3002 && ++fails < list.length) play(at + 1);
+    });
+    $('ttForm').onsubmit = async e => { e.preventDefault(); if (await start()) $('musicPanel').hidden = true; };
+    $('ttPrev').onclick = () => play(at - 1);
+    $('ttNext').onclick = () => play(at + 1);
+    $('ttToggle').onclick = () => { $('ttToggle').textContent = box.classList.toggle('collapsed') ? '▸' : '▾'; };
+    $('ttClose').onclick = () => { stop(); musicLabel(); };
+    // chọn nguồn nhạc khác thì tắt TikTok
+    $('musicPanel').addEventListener('click', e => {
+        if (e.target.closest('.track, .hist-pick, #muteAll, #ytForm button')) { put(SRC, ''); stop(); }
+    }, true);
+    // lần mở sau: nếu đang nghe TikTok thì phát lại danh sách
+    window.tiktokAuto = () => {
+        if (get(SRC) !== 'tiktok') return false;
+        start().then(() => { box.classList.add('collapsed'); $('ttToggle').textContent = '▸'; });
+        return true;
+    };
 })();
 </script>
 </body>
