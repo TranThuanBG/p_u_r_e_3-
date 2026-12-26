@@ -840,16 +840,16 @@
 
         const TYPES = ['peony', 'ring', 'heart', 'willow', 'crackle', 'double', 'spiral', 'star', 'ghost', 'strobe', 'palm', 'crossette', 'floral', 'leaves', 'horsetail'];
         let flashes = [];
-        const CFG_KEY = 'yep2026-tv-cfg';
+        const CFG_KEY = 'yep2026-tv-cfg2';
         const cfg = {
             scene: 'tuyen',
             sceneTime: 18,
             trans: 'all',
             preview: false,
             digitStyle: '0',
-            textTheme: '0',
+            textTheme: 'auto',
             digitMode: 'solid',
-            tone: 'burgundy',
+            tone: 'multi',
             sides: true,
             extra: true,
             type: 'random',
@@ -2532,8 +2532,8 @@
         ["'ThuPhap'", 400, 'normal', .95, '0', 'none', "'Montserrat'"]
     ];
     const COLORS = [['Cầu vồng', ''], ['Vàng kim', '#ffd35a, #fff6c8, #e8a21c, #ffd35a'], ['Trắng bạc', '#fff, #cfe3ff, #fff, #fff'], ['Xanh ngọc', '#5ce1ff, #d9fff8, #3dffb5, #5ce1ff'], ['Hồng', '#ff9be8, #fff0fa, #ff6fae, #ff9be8']];
-    let color = 1;
-    try { color = +(localStorage.getItem('yep-color') ?? 1) % COLORS.length; } catch {}
+    let color = 0;
+    try { color = +(localStorage.getItem('yep-color2') ?? 0) % COLORS.length; } catch {}
     const ny = msg.querySelector('.ny'), h1 = msg.querySelector('h1'), slot = $('slot');
     ny.innerHTML = [...ny.textContent].map((c, i) => `<span style="--i:${i}" aria-hidden="true">${c}</span>`).join('');
     const chars = [...ny.children];
@@ -2582,7 +2582,7 @@
         const sel = $('cfg-textTheme'); if (sel) sel.value = cfg.textTheme;
         window.look.save(); window.applyLook();
     };
-    $('colorBtn').onclick = () => { color = (color + 1) % COLORS.length; try { localStorage.setItem('yep-color', color); } catch {} window.applyLook(); };
+    $('colorBtn').onclick = () => { color = (color + 1) % COLORS.length; try { localStorage.setItem('yep-color2', color); } catch {} window.applyLook(); };
     setInterval(() => { if (cfg.textTheme === 'auto') swap(auto = (auto + 1) % T.length); }, 12000);
     addEventListener('resize', fit);
     window.applyLook();
