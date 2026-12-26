@@ -2656,11 +2656,23 @@
 <script>
 (() => {
     const $ = id => document.getElementById(id), box = $('ttPlayer'), hint = $('ttHint');
-    const LIST = 'yep-tt-links', SRC = 'yep-music-src';
+    const LIST = 'yep-tt-links2', SRC = 'yep-music-src';
     const get = k => { try { return localStorage.getItem(k); } catch { return null; } };
     const put = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
     let list = [], at = 0, frame = null, fails = 0;
-    $('ttLinks').value = get(LIST) || 'https://www.tiktok.com/@air.remix/video/7684239139167866119';
+    $('ttLinks').value = get(LIST) || [
+        'https://vt.tiktok.com/ZStRMDbND/',
+        'https://vt.tiktok.com/ZStRrrhdy/',
+        'https://vt.tiktok.com/ZStRMHaXF/',
+        'https://vt.tiktok.com/ZStRMWDu5/',
+        'https://vt.tiktok.com/ZStRMvQPd/',
+        'https://vt.tiktok.com/ZStRM7BpU/',
+        'https://vt.tiktok.com/ZStRM3g54/',
+        'https://vt.tiktok.com/ZStRMwVcH/',
+        'https://vt.tiktok.com/ZStRMTjEY/',
+        'https://vt.tiktok.com/ZStRMKBpn/',
+        'https://vt.tiktok.com/ZStRrdbrY/',
+    ].join('\n');
 
     async function idOf(link) {
         const direct = t => (t.match(/(?:\/video\/|\/photo\/|\/player\/v1\/|^)(\d{15,21})/) || [])[1];
