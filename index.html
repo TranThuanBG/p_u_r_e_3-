@@ -698,6 +698,7 @@
             filter: brightness(1.3) saturate(1.15); -webkit-text-stroke: .012em rgba(255, 255, 255, .35);
             animation: titleRun var(--tspeed, 4s) linear infinite; animation-play-state: var(--tplay, running) }
         @keyframes titleRun { from { background-position: 100% 0 } to { background-position: 0 0 } }
+        body.nony #msg .ny { display: none }
 </style>
 </head>
 
@@ -985,6 +986,7 @@
             digitStyle: '0',
             textTheme: 'auto',
             digitMode: 'dots',
+            showNy: false,
             titleFx: 'dots',
             titleColor: 'rainbow',
             titleSpeed: '4',
@@ -1453,6 +1455,7 @@
         const OPTIONS = [
             ['textTheme', 'Bộ chữ tiêu đề', 'Đổi đồng bộ kiểu chữ của Year End Party, 2026 và Happy New Year 2027.',
                 [['0', 'Hoàng gia (Playfair)'], ['1', 'Cổ điển (Cinzel)'], ['2', 'Thanh lịch (Great Vibes)'], ['3', 'Hiện đại (Montserrat)'], ['4', 'Mềm mại (Dancing Script)'], ['5', 'Quý phái (Cormorant)'], ['6', 'Thư pháp (Pattaya)'], ['auto', 'Tự đổi mỗi 12 giây']]],
+            ['showNy', 'Hiện Happy New Year 2027', 'Bật hoặc tắt dòng Happy New Year 2027.'],
             ['titleFx', 'Kiểu chữ Year End Party', 'Hạt sáng: chữ ghép bằng hạt, màu chạy từ trái sang phải.',
                 [['dots', 'Hạt sáng đổi màu'], ['solid', 'Vàng ánh kim']]],
             ['titleColor', 'Màu hạt sáng', 'Dải màu của hạt sáng Year End Party.',
@@ -2716,6 +2719,11 @@
         b.toggle('dots', cfg.digitMode === 'dots');
         b.toggle('multi', cfg.tone === 'multi');
         b.toggle('noextra', !cfg.extra);
+        if (b.contains('nony') === !!cfg.showNy) {
+            b.toggle('nony', !cfg.showNy);
+            // bố cục đổi: đo lại chữ và xếp lại hạt sáng số 2026
+            requestAnimationFrame(() => { fit(); window.look.digits(); });
+        }
         b.toggle('tdots', cfg.titleFx === 'dots');
         const run = {
             rainbow: '#ff6b6b, #ffb347, #fff275, #7dff9b, #5ce1ff, #b18cff, #ff7ad9',
