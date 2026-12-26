@@ -623,6 +623,20 @@
         #ttPlayer.collapsed, #ytPlayer.collapsed { transition: opacity .6s }
         body.idle #ttPlayer.collapsed, body.idle #ytPlayer.collapsed:not(.gate) { opacity: .12 }
         @media (hover: hover) { body.idle #ttPlayer.collapsed:hover, body.idle #ytPlayer.collapsed:not(.gate):hover { opacity: 1 } }
+
+        /* ===== TikTok khung ngang 16:9: dựng như toàn màn hình rồi thu nhỏ trọn vào ô, không cắt ===== */
+        #ttPlayer:not(.collapsed) { width: clamp(300px, 28vw, 520px); max-width: 96vw }
+        #ttPlayer .tt-body { position: relative; height: auto; max-height: none; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 6px; background: #000 }
+        #ttPlayer .tt-body iframe { position: absolute; top: 0; left: 50%; width: 1280px; height: 720px; max-width: none; transform-origin: 0 0; transform: scale(var(--tt-scale, .25)) translateX(-50%) }
+        #ttPlayer.tall .tt-body iframe { width: 720px; height: 1280px }
+        #ttPlayer.tall:not(.collapsed) { width: 236px }
+        #ttPlayer.tall .tt-body { aspect-ratio: 9 / 16 }
+        #ttPlayer.collapsed .tt-body { width: 1px; height: 1px; aspect-ratio: auto }
+        @media (max-width: 600px) { #ttPlayer:not(.collapsed):not(.tall) { width: 94vw } }
+        @media (max-height: 520px) {
+            #ttPlayer:not(.collapsed):not(.tall) { width: min(420px, calc((100vh - 80px) * 16 / 9)); min-width: 280px }
+            #ttPlayer.tall .tt-body { height: calc(100vh - 80px); aspect-ratio: auto }
+        }
 </style>
 </head>
 
@@ -692,7 +706,7 @@
         </div>
     </div>
     <div id="ttPlayer" hidden>
-        <div class="tt-top"><button id="ttPrev" aria-label="Video trước">⏮</button><button id="ttNext" aria-label="Video sau">⏭</button><a id="ttWatch" target="_blank" rel="noopener noreferrer">TikTok</a><button id="ttToggle" aria-label="Thu gọn hoặc mở rộng">▾</button><button id="ttClose" aria-label="Tắt TikTok">✕</button></div>
+        <div class="tt-top"><button id="ttPrev" aria-label="Video trước">⏮</button><button id="ttNext" aria-label="Video sau">⏭</button><a id="ttWatch" target="_blank" rel="noopener noreferrer">TikTok</a><button id="ttShape" aria-label="Đổi khung ngang hoặc dọc" title="Khung ngang / dọc">⇆</button><button id="ttToggle" aria-label="Thu gọn hoặc mở rộng">▾</button><button id="ttClose" aria-label="Tắt TikTok">✕</button></div>
         <div class="tt-body"></div>
     </div>
     <div id="ytPlayer" hidden>
@@ -2662,8 +2676,8 @@
         at = (i + list.length) % list.length;
         frame = document.createElement('iframe');
         frame.title = 'Trình phát TikTok';
-        frame.allow = 'autoplay; encrypted-media; fullscreen';
-        frame.src = `https://www.tiktok.com/player/v1/${list[at].id}?autoplay=1&loop=0&rel=0&music_info=0&description=0`;
+        frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
+        frame.src = `https://www.tiktok.com/player/v1/${list[at].id}?autoplay=1&loop=0&rel=0&music_info=0&description=0&controls=0&closed_caption=0&native_context_menu=0`;
         box.querySelector('.tt-body').replaceChildren(frame);
         $('ttWatch').href = list[at].url;
         $('ttWatch').textContent = `TikTok ${at + 1}/${list.length}`;
@@ -2696,10 +2710,25 @@
         if (!d || !d['x-tiktok-player']) return;
         if (d.type === 'onPlayerReady') { send('unMute'); send('play'); }
         if (d.type === 'onStateChange' && d.value === 1) fails = 0;
+        // bị tạm dừng do chuyển sang tab khác thì phát tiếp (nếu trình duyệt cho phép)
+        if (d.type === 'onStateChange' && d.value === 2 && document.hidden) send('play');
         if (d.type === 'onStateChange' && d.value === 0) play(at + 1);
         if ((d.type === 'onPlayerError' || d.type === 'onError') && d.value?.errorCode !== 3002 && ++fails < list.length) play(at + 1);
     });
     $('ttForm').onsubmit = async e => { e.preventDefault(); if (await start()) $('musicPanel').hidden = true; };
+    let wasPlaying = false, state = 0;
+    addEventListener('message', e => { if (frame && e.source === frame.contentWindow && e.data?.type === 'onStateChange') state = e.data.value; });
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) { wasPlaying = state === 1; if (wasPlaying) setTimeout(() => send('play'), 300); }
+        else if (wasPlaying) send('play');
+    });
+    const shape = tall => { box.classList.toggle('tall', tall); put('yep-tt-tall', tall ? '1' : ''); };
+    shape(get('yep-tt-tall') === '1');
+    $('ttShape').onclick = () => shape(!box.classList.contains('tall'));
+    // tỉ lệ thu nhỏ theo bề rộng thật của ô
+    const body = box.querySelector('.tt-body');
+    const fitVideo = () => { if (!box.classList.contains('collapsed') && body.clientWidth) box.style.setProperty('--tt-scale', Math.min(body.clientWidth / (box.classList.contains('tall') ? 720 : 1280), body.clientHeight / (box.classList.contains('tall') ? 1280 : 720))); };
+    new ResizeObserver(fitVideo).observe(body);
     $('ttPrev').onclick = () => play(at - 1);
     $('ttNext').onclick = () => play(at + 1);
     $('ttToggle').onclick = () => { $('ttToggle').textContent = box.classList.toggle('collapsed') ? '▸' : '▾'; };
