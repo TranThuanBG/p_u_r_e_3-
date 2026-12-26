@@ -652,6 +652,18 @@
         #ttPlayer.collapsed .tt-ctrl { display: none }
         #ttPlayer.tall #ttTime { display: none }
         #ttPlayer.max .tt-ctrl { padding: 4px 12px calc(4px + env(safe-area-inset-bottom, 0px)); font-size: 15px }
+
+        /* ===== Phóng to: video phủ kín màn, nút nổi trên video và tự ẩn ===== */
+        .tt-shield { display: none }
+        #ttPlayer.max { padding: 0 }
+        #ttPlayer.max .tt-body { position: absolute; inset: 0; margin: 0; border-radius: 0 }
+        #ttPlayer.max .tt-shield { display: block; position: absolute; inset: 0; z-index: 2 }
+        #ttPlayer.max .tt-top, #ttPlayer.max .tt-ctrl { position: absolute; left: 0; right: 0; z-index: 3; margin: 0; cursor: default; transition: opacity .35s }
+        #ttPlayer.max .tt-top { top: 0; justify-content: flex-end; gap: 14px; padding: calc(8px + env(safe-area-inset-top, 0px)) 16px 24px; background: linear-gradient(rgba(0, 0, 0, .7), transparent) }
+        #ttPlayer.max .grip { display: none }
+        #ttPlayer.max .tt-ctrl { bottom: 0; padding: 24px 16px calc(8px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, rgba(0, 0, 0, .75)) }
+        #ttPlayer.max:not(.ui) .tt-top, #ttPlayer.max:not(.ui) .tt-ctrl { opacity: 0; pointer-events: none }
+        #ttPlayer.max:not(.ui) .tt-shield { cursor: none }
 </style>
 </head>
 
@@ -2815,7 +2827,7 @@
             Object.entries({ left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' }).forEach(([k, v]) => box.style.setProperty(k, v));
         };
         bar.addEventListener('pointerdown', e => {
-            if (e.target.closest('button, a') || box.classList.contains('gate')) return;
+            if (e.target.closest('button, a') || box.classList.contains('gate') || box.classList.contains('max')) return;
             const r = box.getBoundingClientRect();
             grab = { x: e.clientX - r.left, y: e.clientY - r.top };
             bar.setPointerCapture(e.pointerId);
@@ -2864,6 +2876,25 @@
     seek.oninput = () => { seeking = true; $('ttTime').textContent = time(+seek.value) + ' / ' + time(+seek.max); };
     seek.onchange = () => { send('seekTo', +seek.value); seeking = false; };
     $('ttFull2').onclick = () => $('ttFull').click();
+})();
+</script>
+<script>
+(() => {
+    const box = document.getElementById('ttPlayer'), shield = document.createElement('div');
+    shield.className = 'tt-shield';
+    box.append(shield);
+    let timer;
+    // hiện nút khi rê chuột / chạm / bấm phím, 3 giây không thao tác thì ẩn
+    const wake = () => { box.classList.add('ui'); clearTimeout(timer); timer = setTimeout(() => box.classList.remove('ui'), 3000); };
+    ['pointermove', 'pointerdown', 'input'].forEach(n => box.addEventListener(n, wake));
+    addEventListener('keydown', wake);
+    // chạm lần đầu chỉ hiện nút; đang hiện nút thì chạm vào video để tạm dừng / phát
+    let visibleAtPress = false;
+    addEventListener('pointerdown', () => visibleAtPress = box.classList.contains('ui'), true);
+    shield.onclick = () => { if (visibleAtPress) document.getElementById('ttPlay').click(); };
+    shield.ondblclick = () => document.getElementById('ttFull').click();
+    new MutationObserver(() => { if (box.classList.contains('max') !== (box.dataset.max === '1')) { box.dataset.max = box.classList.contains('max') ? '1' : ''; wake(); } })
+        .observe(box, { attributes: true, attributeFilter: ['class'] });
 })();
 </script>
 </body>
