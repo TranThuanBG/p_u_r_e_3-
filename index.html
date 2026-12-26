@@ -691,6 +691,13 @@
         @keyframes branchSway { 0%, 45%, 100% { rotate: 0deg } 55% { rotate: 3deg } 66% { rotate: -2deg } 77% { rotate: 1.4deg } 88% { rotate: -.6deg } }
         @keyframes branchSwayR { 0%, 45%, 100% { rotate: 0deg } 55% { rotate: -3deg } 66% { rotate: 2deg } 77% { rotate: -1.4deg } 88% { rotate: .6deg } }
         @media (prefers-reduced-motion: reduce) { .branch { animation: none } }
+
+        /* Year End Party dạng hạt sáng, màu chạy từ trái sang phải */
+        body.tdots #msg h1 { height: auto; min-height: 13.5vh; padding: .08em .3em; background: var(--tgrad) 100% 0 / 200% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+            -webkit-mask: radial-gradient(circle, #000 66%, rgba(0, 0, 0, .35) 78%) 0 0 / .068em .068em; mask: radial-gradient(circle, #000 66%, rgba(0, 0, 0, .35) 78%) 0 0 / .068em .068em;
+            filter: brightness(1.3) saturate(1.15); -webkit-text-stroke: .012em rgba(255, 255, 255, .35);
+            animation: titleRun var(--tspeed, 4s) linear infinite; animation-play-state: var(--tplay, running) }
+        @keyframes titleRun { from { background-position: 100% 0 } to { background-position: 0 0 } }
 </style>
 </head>
 
@@ -978,6 +985,9 @@
             digitStyle: '0',
             textTheme: 'auto',
             digitMode: 'dots',
+            titleFx: 'dots',
+            titleColor: 'rainbow',
+            titleSpeed: '4',
             tone: 'multi',
             sides: true,
             extra: true,
@@ -1443,6 +1453,12 @@
         const OPTIONS = [
             ['textTheme', 'Bộ chữ tiêu đề', 'Đổi đồng bộ kiểu chữ của Year End Party, 2026 và Happy New Year 2027.',
                 [['0', 'Hoàng gia (Playfair)'], ['1', 'Cổ điển (Cinzel)'], ['2', 'Thanh lịch (Great Vibes)'], ['3', 'Hiện đại (Montserrat)'], ['4', 'Mềm mại (Dancing Script)'], ['5', 'Quý phái (Cormorant)'], ['6', 'Thư pháp (Pattaya)'], ['auto', 'Tự đổi mỗi 12 giây']]],
+            ['titleFx', 'Kiểu chữ Year End Party', 'Hạt sáng: chữ ghép bằng hạt, màu chạy từ trái sang phải.',
+                [['dots', 'Hạt sáng đổi màu'], ['solid', 'Vàng ánh kim']]],
+            ['titleColor', 'Màu hạt sáng', 'Dải màu của hạt sáng Year End Party.',
+                [['rainbow', 'Cầu vồng'], ['gold', 'Vàng lấp lánh'], ['fire', 'Đỏ cam vàng'], ['ice', 'Xanh ngọc'], ['pink', 'Hồng tím']]],
+            ['titleSpeed', 'Tốc độ chạy màu', 'Áp dụng khi chữ Year End Party là hạt sáng.',
+                [['2', 'Nhanh'], ['4', 'Vừa'], ['8', 'Chậm'], ['0', 'Đứng yên']]],
             ['digitMode', 'Kiểu số 2026', 'Vàng khối dễ đọc nhất. Hạt sáng là kiểu cũ, chỉnh thêm ở mục Hiệu ứng chữ 2027.',
                 [['solid', 'Vàng ánh kim'], ['dots', 'Hạt sáng']]],
             ['tone', 'Tông nền', 'Rượu vang phủ màu đỏ burgundy lên mọi nền.',
@@ -1509,7 +1525,7 @@
                 el.checked = cfg[key];
             }
             el.onchange = () => {
-                cfg[key] = !list ? el.checked : ['type', 'scene', 'trans', 'digitStyle', 'textTheme', 'digitMode', 'tone'].includes(key) ? el.value : Number(el.value);
+                cfg[key] = !list ? el.checked : ['type', 'scene', 'trans', 'digitStyle', 'textTheme', 'digitMode', 'tone', 'titleFx', 'titleColor', 'titleSpeed'].includes(key) ? el.value : Number(el.value);
                 if (key === 'trans') cfg.preview = true;
                 if (key === 'scene') groupPos = 0;
                 if (key === 'hide') document.body.classList.toggle('hide', cfg.hide);
@@ -2700,6 +2716,19 @@
         b.toggle('dots', cfg.digitMode === 'dots');
         b.toggle('multi', cfg.tone === 'multi');
         b.toggle('noextra', !cfg.extra);
+        b.toggle('tdots', cfg.titleFx === 'dots');
+        const run = {
+            rainbow: '#ff6b6b, #ffb347, #fff275, #7dff9b, #5ce1ff, #b18cff, #ff7ad9',
+            gold: '#ffcf4d, #fff9d8, #ffb52e, #ffe78a, #fffdf0',
+            fire: '#ff5a3c, #ff9d2e, #ffe45c, #fff3b0, #ff7a2f',
+            ice: '#3dffb5, #d9fff8, #5ce1ff, #8fb8ff',
+            pink: '#ff6fae, #ffd1ec, #c58cff, #ff9be8'
+        }[cfg.titleColor] || '#ffcf4d, #fff9d8';
+        const list = run.split(', '), n = list.length;
+        // hai chu kỳ màu nối tiếp nhau để chạy liền mạch
+        root.setProperty('--tgrad', `linear-gradient(90deg, ${[...list, ...list, list[0]].map((c, i) => `${c} ${(i * 50 / n).toFixed(2)}%`).join(', ')})`);
+        root.setProperty('--tspeed', (+cfg.titleSpeed || 4) + 's');
+        root.setProperty('--tplay', cfg.titleSpeed === '0' ? 'paused' : 'running');
         const c = COLORS[color][1];
         c ? root.setProperty('--dg', `linear-gradient(90deg, ${c})`) : root.removeProperty('--dg');
         $('fontBtn').textContent = '🅰 Đổi bộ chữ';
