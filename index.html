@@ -637,6 +637,13 @@
             #ttPlayer:not(.collapsed):not(.tall) { width: min(420px, calc((100vh - 80px) * 16 / 9)); min-width: 280px }
             #ttPlayer.tall .tt-body { height: calc(100vh - 80px); aspect-ratio: auto }
         }
+
+        /* Trình phát đầy đủ thanh điều khiển + chế độ phủ kín màn */
+        #ttPlayer .tt-body iframe, #ttPlayer.tall .tt-body iframe { left: 0; width: var(--tt-w, 100%); height: var(--tt-h, 100%); transform: scale(var(--tt-scale, 1)) }
+        #ttPlayer.tall:not(.collapsed) { width: 290px }
+        #ttPlayer .tt-top { flex-wrap: wrap }
+        #ttPlayer.max { left: 0 !important; top: 0 !important; right: 0 !important; bottom: 0 !important; width: 100% !important; height: 100% !important; max-width: none; z-index: 100002; display: flex; flex-direction: column; border: 0; border-radius: 0; background: #000 }
+        #ttPlayer.max .tt-body { flex: 1; min-height: 0; height: auto !important; aspect-ratio: auto !important }
 </style>
 </head>
 
@@ -706,7 +713,7 @@
         </div>
     </div>
     <div id="ttPlayer" hidden>
-        <div class="tt-top"><button id="ttPrev" aria-label="Video trước">⏮</button><button id="ttNext" aria-label="Video sau">⏭</button><a id="ttWatch" target="_blank" rel="noopener noreferrer">TikTok</a><button id="ttShape" aria-label="Đổi khung ngang hoặc dọc" title="Khung ngang / dọc">⇆</button><button id="ttToggle" aria-label="Thu gọn hoặc mở rộng">▾</button><button id="ttClose" aria-label="Tắt TikTok">✕</button></div>
+        <div class="tt-top"><button id="ttPrev" aria-label="Video trước">⏮</button><button id="ttNext" aria-label="Video sau">⏭</button><a id="ttWatch" target="_blank" rel="noopener noreferrer">TikTok</a><button id="ttShape" aria-label="Đổi khung ngang hoặc dọc" title="Khung ngang / dọc">⇆</button><button id="ttFull" aria-label="Toàn màn hình" title="Toàn màn hình">⛶</button><button id="ttToggle" aria-label="Thu gọn hoặc mở rộng">▾</button><button id="ttClose" aria-label="Tắt TikTok">✕</button></div>
         <div class="tt-body"></div>
     </div>
     <div id="ytPlayer" hidden>
@@ -2688,8 +2695,9 @@
         at = (i + list.length) % list.length;
         frame = document.createElement('iframe');
         frame.title = 'Trình phát TikTok';
+        frame.setAttribute('allowfullscreen', '');
         frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
-        frame.src = `https://www.tiktok.com/player/v1/${list[at].id}?autoplay=1&loop=0&rel=0&music_info=0&description=0&controls=0&closed_caption=0&native_context_menu=0`;
+        frame.src = `https://www.tiktok.com/player/v1/${list[at].id}?autoplay=1&loop=0&rel=0&music_info=0&description=0&controls=1`;
         box.querySelector('.tt-body').replaceChildren(frame);
         $('ttWatch').href = list[at].url;
         $('ttWatch').textContent = `TikTok ${at + 1}/${list.length}`;
@@ -2739,7 +2747,27 @@
     $('ttShape').onclick = () => shape(!box.classList.contains('tall'));
     // tỉ lệ thu nhỏ theo bề rộng thật của ô
     const body = box.querySelector('.tt-body');
-    const fitVideo = () => { if (!box.classList.contains('collapsed') && body.clientWidth) box.style.setProperty('--tt-scale', Math.min(body.clientWidth / (box.classList.contains('tall') ? 720 : 1280), body.clientHeight / (box.classList.contains('tall') ? 1280 : 720))); };
+    // dựng trình phát đủ rộng (để thanh điều khiển không bị chật) rồi thu vào ô, nút vẫn đủ lớn để bấm
+    const fitVideo = () => {
+        const w = body.clientWidth, h = body.clientHeight;
+        if (box.classList.contains('collapsed') || !w || !h) return;
+        const vw = Math.max(w, box.classList.contains('tall') ? 325 : 520);
+        box.style.setProperty('--tt-w', vw + 'px');
+        box.style.setProperty('--tt-h', h * vw / w + 'px');
+        box.style.setProperty('--tt-scale', w / vw);
+    };
+    // toàn màn hình: phóng cả khung phủ kín màn (iPhone không hỗ trợ fullscreen thì vẫn phủ kín trang)
+    const setMax = on => {
+        box.classList.toggle('max', on);
+        $('ttFull').textContent = on ? '🗗' : '⛶';
+        if (on) { box.classList.remove('collapsed'); $('ttToggle').textContent = '▾'; box.requestFullscreen?.().catch(() => {}); }
+        else if (document.fullscreenElement === box) document.exitFullscreen();
+    };
+    $('ttFull').onclick = () => setMax(!box.classList.contains('max'));
+    $('ttClose').addEventListener('click', () => setMax(false));
+    $('ttToggle').addEventListener('click', () => { if (box.classList.contains('max')) setMax(false); });
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && box.classList.contains('max')) setMax(false); });
+    addEventListener('keydown', e => { if (e.key === 'Escape' && box.classList.contains('max')) setMax(false); });
     new ResizeObserver(fitVideo).observe(body);
     $('ttPrev').onclick = () => play(at - 1);
     $('ttNext').onclick = () => play(at + 1);
