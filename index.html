@@ -2755,7 +2755,7 @@
         let d = e.data;
         try { if (typeof d === 'string') d = JSON.parse(d); } catch { return; }
         if (!d || !d['x-tiktok-player']) return;
-        if (d.type === 'onPlayerReady') { send('unMute'); send('play'); }
+        if (d.type === 'onPlayerReady') send('play');
         if (d.type === 'onStateChange' && d.value === 1) fails = 0;
         // bị tạm dừng do chuyển sang tab khác thì phát tiếp (nếu trình duyệt cho phép)
         if (d.type === 'onStateChange' && d.value === 2 && document.hidden) send('play');
@@ -2852,6 +2852,16 @@
 (() => {
     const $ = id => document.getElementById(id), box = $('ttPlayer'), seek = $('ttSeek');
     let playing = false, muted = false, seeking = false;
+    // giữ lựa chọn loa của người dùng qua các video; mỗi video mới tự bật tiếng lại
+    let wantMuted = false, blocked = false, started = false, triedAt = 0, timers = [];
+    const sound = () => { if (!wantMuted && !blocked) { triedAt = Date.now(); send('unMute'); } };
+    // còn bị tắt tiếng thì lần chạm / bấm phím tiếp theo ở bất kỳ đâu sẽ bật lại
+    const retry = e => {
+        if (e.target.closest?.('#ttMute, #ttClose')) return;
+        if (frame() && muted && !wantMuted) { blocked = false; send('unMute'); send('play'); }
+    };
+    addEventListener('click', retry, true);
+    addEventListener('keydown', retry, true);
     const frame = () => box.querySelector('.tt-body iframe');
     const send = (type, value) => frame()?.contentWindow?.postMessage({ type, value, 'x-tiktok-player': true }, '*');
     const time = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
@@ -2862,8 +2872,17 @@
         try { if (typeof d === 'string') d = JSON.parse(d); } catch { return; }
         if (!d?.['x-tiktok-player']) return;
         if (d.type === 'onStateChange' && d.value !== 3) { playing = d.value === 1; paint(); }
+        if (d.type === 'onStateChange' && d.value === 1 && !started) {
+            started = true;
+            if (wantMuted) send('mute');
+            else { sound(); timers = [500, 1500, 3000].map(t => setTimeout(sound, t)); }
+        }
+        // trình duyệt không cho bật tiếng tự động (video bị dừng): phát tiếp ở chế độ tắt tiếng
+        if (d.type === 'onStateChange' && d.value === 2 && !wantMuted && !blocked && !document.hidden && Date.now() - triedAt < 700) {
+            blocked = true; muted = true; send('mute'); send('play'); paint();
+        }
         if (d.type === 'onMute') { muted = !!d.value; paint(); }
-        if (d.type === 'onPlayerReady') { muted = false; paint(); seek.value = 0; $('ttTime').textContent = '0:00 / 0:00'; }
+        if (d.type === 'onPlayerReady') { timers.forEach(clearTimeout); started = blocked = false; triedAt = 0; muted = wantMuted; paint(); seek.value = 0; $('ttTime').textContent = '0:00 / 0:00'; }
         if (d.type === 'onCurrentTime' && !seeking) {
             const { currentTime, duration } = d.value;
             seek.max = Math.floor(duration);
@@ -2871,8 +2890,8 @@
             $('ttTime').textContent = time(currentTime) + ' / ' + time(duration);
         }
     });
-    $('ttPlay').onclick = () => { send(playing ? 'pause' : 'play'); playing = !playing; paint(); };
-    $('ttMute').onclick = () => { send(muted ? 'unMute' : 'mute'); muted = !muted; paint(); };
+    $('ttPlay').onclick = () => { triedAt = 0; send(playing ? 'pause' : 'play'); playing = !playing; paint(); };
+    $('ttMute').onclick = () => { wantMuted = !muted; blocked = false; triedAt = 0; timers.forEach(clearTimeout); send(wantMuted ? 'mute' : 'unMute'); muted = wantMuted; paint(); };
     seek.oninput = () => { seeking = true; $('ttTime').textContent = time(+seek.value) + ' / ' + time(+seek.max); };
     seek.onchange = () => { send('seekTo', +seek.value); seeking = false; };
     $('ttFull2').onclick = () => $('ttFull').click();
