@@ -664,6 +664,16 @@
         #ttPlayer.max .tt-ctrl { bottom: 0; padding: 24px 16px calc(8px + env(safe-area-inset-bottom, 0px)); background: linear-gradient(transparent, rgba(0, 0, 0, .75)) }
         #ttPlayer.max:not(.ui) .tt-top, #ttPlayer.max:not(.ui) .tt-ctrl { opacity: 0; pointer-events: none }
         #ttPlayer.max:not(.ui) .tt-shield { cursor: none }
+
+        /* Phóng to / thu nhỏ và giấu khung sang mép */
+        #ttPlayer #ttFull { display: none }
+        #ttPlayer .tt-top button.zoom, #ytPlayer button.zoom { flex: none; width: 30px; height: 32px; min-width: 0; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; color: #ffe08a; font-size: 18px; cursor: pointer }
+        #ytPlayer:not(.collapsed):not(.gate) .ytbody { max-height: none }
+        #ytPlayer:not(.gate) iframe { width: 100%; height: auto; aspect-ratio: 16 / 9 }
+        .peek { display: none }
+        .tuck-l > .peek, .tuck-r > .peek { display: flex; align-items: center; justify-content: center; position: absolute; top: 0; bottom: 0; width: 44px; z-index: 6; border: 1px solid #e8b64c; border-radius: 10px; background: rgba(90, 8, 16, .92); color: #ffe08a; font-size: 22px; touch-action: none; cursor: grab }
+        .tuck-l > .peek { right: 0 } .tuck-r > .peek { left: 0 }
+        .tuck-l > .peek::after { content: '❯' } .tuck-r > .peek::after { content: '❮' }
 </style>
 </head>
 
@@ -2814,37 +2824,87 @@
 </script>
 <script>
 (() => {
+    const PEEK = 44; // phần còn ló ra khi giấu khung sang mép
     ['ytPlayer', 'ttPlayer'].forEach(id => {
-        const box = document.getElementById(id), bar = box.querySelector('.yt-top, .tt-top'), key = 'yep-pos-' + id;
+        const box = document.getElementById(id), bar = box.querySelector('.yt-top, .tt-top'), key = 'yep-pos-' + id, sizeKey = 'yep-size-' + id;
         bar.classList.add('drag-bar');
         bar.insertAdjacentHTML('afterbegin', '<span class="grip" title="Kéo để di chuyển">✥</span>');
-        let pos = null, grab = null;
-        try { pos = JSON.parse(localStorage.getItem(key)); } catch {}
-        // luôn giữ khung nằm trọn trong màn hình (kể cả khi xoay ngang / mở rộng lại)
+        bar.querySelector('.grip').insertAdjacentHTML('afterend', '<button class="zoom" data-z="0.85" aria-label="Thu nhỏ khung" title="Thu nhỏ">－</button><button class="zoom" data-z="1.18" aria-label="Phóng to khung" title="Phóng to">＋</button>');
+        const peek = document.createElement('div');
+        peek.className = 'peek';
+        box.append(peek);
+        let pos = null, grab = null, width = 0, moved = false;
+        try { pos = JSON.parse(localStorage.getItem(key)); width = +localStorage.getItem(sizeKey) || 0; } catch {}
+        const save = () => { try { if (pos) localStorage.setItem(key, JSON.stringify(pos)); localStorage.setItem(sizeKey, width); } catch {} };
+        const fixed = () => box.hidden || box.classList.contains('gate') || box.classList.contains('max');
+
+        const resize = () => {
+            if (!width || fixed() || box.classList.contains('collapsed')) { box.style.removeProperty('width'); return; }
+            const ratio = box.classList.contains('tall') ? 9 / 16 : 16 / 9;
+            const max = Math.max(220, Math.min(innerWidth, (innerHeight - 100) * ratio));
+            box.style.width = Math.max(220, Math.min(width, max)) + 'px';
+        };
         const place = () => {
-            if (!pos || box.hidden || box.classList.contains('gate')) return;
-            const x = Math.max(0, Math.min(pos.x, innerWidth - box.offsetWidth)), y = Math.max(0, Math.min(pos.y, innerHeight - box.offsetHeight));
+            const tuck = !fixed() && pos?.side;
+            box.classList.toggle('tuck-l', tuck === 'l');
+            box.classList.toggle('tuck-r', tuck === 'r');
+            if (!pos || fixed()) return;
+            const w = box.offsetWidth;
+            let x = pos.x;
+            if (pos.side === 'l') x = PEEK - w;
+            else if (pos.side === 'r') x = innerWidth - PEEK;
+            else if (!grab) x = Math.max(0, Math.min(x, innerWidth - w));
+            x = Math.max(PEEK - w, Math.min(x, innerWidth - PEEK));
+            // thanh đầu khung luôn còn trên màn hình; phần dưới được phép tràn ra ngoài
+            const y = Math.max(0, Math.min(pos.y, innerHeight - PEEK));
             Object.entries({ left: x + 'px', top: y + 'px', right: 'auto', bottom: 'auto' }).forEach(([k, v]) => box.style.setProperty(k, v));
         };
-        bar.addEventListener('pointerdown', e => {
-            if (e.target.closest('button, a') || box.classList.contains('gate') || box.classList.contains('max')) return;
+        const start = e => {
+            if (e.target.closest('button, a') || fixed()) return;
             const r = box.getBoundingClientRect();
-            grab = { x: e.clientX - r.left, y: e.clientY - r.top };
-            bar.setPointerCapture(e.pointerId);
+            grab = { x: e.clientX - r.left, y: e.clientY - r.top, sx: e.clientX, sy: e.clientY };
+            moved = false;
+            e.target.setPointerCapture(e.pointerId);
             box.classList.add('dragging');
             e.preventDefault();
-        });
-        bar.addEventListener('pointermove', e => { if (grab) { pos = { x: e.clientX - grab.x, y: e.clientY - grab.y }; place(); } });
-        const drop = () => {
+        };
+        const move = e => {
+            if (!grab) return;
+            if (!moved && Math.hypot(e.clientX - grab.sx, e.clientY - grab.sy) < 6) return;
+            moved = true;
+            pos = { x: e.clientX - grab.x, y: e.clientY - grab.y };
+            place();
+        };
+        const drop = e => {
             if (!grab) return;
             grab = null;
             box.classList.remove('dragging');
-            if (pos) try { localStorage.setItem(key, JSON.stringify(pos)); } catch {}
+            const w = box.offsetWidth;
+            if (moved) {
+                // đẩy quá mép một đoạn thì giấu hẳn, chỉ chừa dải để kéo ra
+                if (pos.x < -40) pos.side = 'l';
+                else if (pos.x > innerWidth - w + 40) pos.side = 'r';
+            } else if (e.target === peek) pos = { x: pos.side === 'l' ? 0 : innerWidth - w, y: pos.y }; // chạm vào dải: hiện lại
+            place();
+            save();
         };
-        bar.addEventListener('pointerup', drop);
-        bar.addEventListener('pointercancel', drop);
-        new ResizeObserver(place).observe(box);
-        addEventListener('resize', place);
+        [bar, peek].forEach(el => {
+            el.addEventListener('pointerdown', start);
+            el.addEventListener('pointermove', move);
+            el.addEventListener('pointerup', drop);
+            el.addEventListener('pointercancel', drop);
+        });
+        bar.querySelectorAll('.zoom').forEach(b => b.onclick = () => {
+            if (box.classList.contains('collapsed')) box.querySelector('#ttToggle, #ytToggle').click();
+            width = Math.round(Math.max(220, Math.min(box.offsetWidth * b.dataset.z, innerWidth)));
+            resize();
+            place();
+            save();
+        });
+        const refresh = () => { resize(); place(); };
+        new ResizeObserver(refresh).observe(box);
+        new MutationObserver(refresh).observe(box, { attributes: true, attributeFilter: ['class', 'hidden'] });
+        addEventListener('resize', refresh);
     });
 })();
 </script>
