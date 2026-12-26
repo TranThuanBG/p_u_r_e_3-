@@ -1714,16 +1714,15 @@
         };
         const opened = new Promise(go => {
             if (touch) return phoneGate(go);
-            player.play().then(go, err => {
-                if (err.name !== 'NotAllowedError' || !player.paused) return go();
-                const o = document.createElement('div');
-                o.textContent = '🧧 Chạm để mở';
-                o.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:clamp(24px,5vw,48px);font-weight:900;color:#ffe08a;background:radial-gradient(ellipse at 50% 45%,#d5121f 0%,#a3040f 45%,#5c0008 100%)';
-                document.body.appendChild(o);
-                const open = () => { o.remove(); go(); };
-                o.addEventListener('click', open);
-                player.addEventListener('playing', open, { once: true });
-            });
+            // Luôn hiện màn "Chạm để mở" trên máy tính, không dựa vào việc play() có bị trình duyệt
+            // chặn hay không: một số nơi host (vd. GitHub Pages) có thể cho phát nhạc tự động
+            // ngầm (do chính sách autoplay/độ "tin cậy" của site), khiến màn chờ này bị bỏ qua.
+            const o = document.createElement('div');
+            o.textContent = '🧧 Chạm để mở';
+            o.style.cssText = 'position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:clamp(24px,5vw,48px);font-weight:900;color:#ffe08a;background:radial-gradient(ellipse at 50% 45%,#d5121f 0%,#a3040f 45%,#5c0008 100%)';
+            document.body.appendChild(o);
+            const open = () => { o.remove(); player.play().catch(() => {}); go(); };
+            o.addEventListener('click', open);
         });
         addEventListener('keydown', e => {
             if (e.key === 'Escape') { $('panel').hidden = true; $('musicPanel').hidden = true; }
